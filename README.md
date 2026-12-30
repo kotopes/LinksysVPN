@@ -2,10 +2,95 @@
 
 LinksysVPN adds **AmneziaWG 3.1** and the **NSS ECM** module to DD-WRT r67173 for the **Linksys MR7500 v1** (Qualcomm IPQ6018). It is a hybrid firmware image: the build keeps the original FIT with Linux 6.12.123, Wi-Fi drivers and DD-WRT web interface. It adds kernel modules, the `awg` command-line tool and a VPN panel to the root filesystem. Standard WireGuard remains available.
 
-**[Download the hardware-tested UI2 build](https://github.com/kotopes/LinksysVPN/releases/tag/r67173-awg-ui2)** · [SHA-256 checksums](firmware/MR7500-v1/LinksysVPN-r67173/SHA256SUMS)
+**[Download the hardware-tested UI2 build](https://github.com/kotopes/LinksysVPN/releases/tag/r67173-awg-ui2)** · [SHA-256 checksums](firmware/MR7500-v1/LinksysVPN-r67173/SHA256SUMS) · [Flash via U-Boot](#flashing-via-u-boot)
 
 > [!WARNING]
 > This is a **factory image for U-Boot**, not a DD-WRT web upgrade file. Only the first firmware slot on the MR7500 v1 has been tested. Back up the NAND and make sure you have UART access before flashing. Do not erase the second slot: DD-WRT stores NVRAM in its last 1 MiB.
+
+## Flashing via U-Boot
+
+These instructions cover **only the MR7500 v1 booting from slot 1** and the published **`r67173-awg-ui2`** image. The tested bootloader was Linksys CBT U-Boot 1.0.12 (U-Boot 2016.01). The lengths, checksums and RAM addresses below are specific to this procedure. Do not reuse them for a local rebuild or another release.
+
+### 1. Verify the download and prepare TFTP
+
+1. Download [LinksysVPN-MR7500-r67173-awg-ui2-factory.img](https://github.com/kotopes/LinksysVPN/releases/download/r67173-awg-ui2/LinksysVPN-MR7500-r67173-awg-ui2-factory.img), not the GitHub source archive. Check the file with `sha256sum` on Linux or `Get-FileHash` in PowerShell.
+2. Confirm the size is **31,590,400 bytes** (`0x1e20800`) and the SHA-256 is `5f86ae46d1c1c1908a9bb847d9100fb66fa2a79902120310f43da784eed60ecc`. Stop on any mismatch.
+3. Connect the PC directly to **LAN2** on an isolated network. Set the PC's Ethernet address to `192.168.1.254/24`, with no gateway. The router will use `192.168.1.1` during the transfer.
+4. Put a copy of the verified image in the TFTP server's root as `ui2.img`. Start a read-only TFTP server bound to `192.168.1.254`. Allow requests and transfer traffic from the router only.
+
+### 2. Connect the serial console and check the layout
+
+With power disconnected, attach a **3.3 V TTL** USB–UART adapter to J3. Starting at the pin nearest the blue LED, the router pins are **GND · unused · TX · RX · unused**. Connect GND to GND, router TX to adapter RX and router RX to adapter TX. Leave all power pins disconnected. Use the router's own power supply.
+
+Open the serial terminal at **115200 baud, 8N1, no flow control**. Power on and press Space at `Hit any key to stop autoboot`. At the `IPQ6018#` prompt, run these commands **one at a time**:
+
+```text
+printenv boot_part auto_recovery prikern altkern kernsize loadaddr
+nand info
+nand bad
+```
+
+Continue only if all of the following match:
+
+- `boot_part=1`, `auto_recovery=yes`, `prikern=b80000`, `altkern=5d80000`, `kernsize=800000`, `loadaddr=44000000`.
+- NAND page size **2,048 bytes**, erase size **131,072 bytes**. `Device 0 bad blocks:` has no entries.
+- You have a verified backup and stable power. If slot 2 is active or the layout differs, **stop**. Do not change the boot slot to force a match.
+
+### 3. Load the image into RAM
+
+The following IP settings are temporary. **Do not run `saveenv`.** U-Boot interprets the addresses and lengths below as hexadecimal.
+
+```text
+setenv ipaddr 192.168.1.1
+setenv serverip 192.168.1.254
+tftp 44000000 192.168.1.254:ui2.img
+printenv filesize fileaddr
+crc32 44000000 1e20800
+```
+
+Expect `Bytes transferred = 31590400`, `filesize=1e20800`, `fileaddr=44000000` and CRC32 **`371a0a08`**. If TFTP fails or any value differs, **do not erase NAND**. Up to this point the firmware is unchanged.
+
+### 4. Write slot 1 and verify the readback
+
+> [!CAUTION]
+> The next command erases the entire first slot, from `0x00b80000` up to but not including `0x05d80000`. The second argument is the **erase length**, not the image length. Do not paste the whole procedure at once. After erasing, if any operation fails, reports a skipped block or times out, keep the router powered on at the serial console. Do not reset or repeat the erase blindly.
+
+Erase slot 1 and wait for `OK`:
+
+```text
+nand erase b80000 5200000
+```
+
+Write **only the image length**. Wait for `31590400 bytes written: OK`:
+
+```text
+nand write 44000000 b80000 1e20800
+```
+
+Read the image back into a separate RAM buffer. Wait for `31590400 bytes read: OK`:
+
+```text
+nand read 46000000 b80000 1e20800
+```
+
+Check the CRC32 and compare the two buffers byte for byte:
+
+```text
+crc32 46000000 1e20800
+cmp.b 44000000 46000000 1e20800
+```
+
+Proceed **only** if the CRC32 is `371a0a08` and U-Boot reports `Total of 31590400 byte(s) were the same`.
+
+### 5. Boot and check DD-WRT
+
+```text
+reset
+```
+
+Let autoboot run uninterrupted. Watch for both FIT hash checks to report `OK`, followed by `Starting kernel`, UBI attaching `rootfs` and SquashFS mounting read-only. If boot fails, capture the serial log for recovery rather than erasing NVRAM.
+
+Stop the TFTP server, remove any temporary firewall rules and restore the PC's network settings. The temporary U-Boot IP is not the DD-WRT LAN address. Reconnect using the router's configured LAN subnet, sign in and open **Services → VPN**. The **AmneziaWG 3.1** panel should show four profiles.
 
 ## Using the AmneziaWG panel
 
