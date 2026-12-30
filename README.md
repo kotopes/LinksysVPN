@@ -2,14 +2,27 @@
 
 LinksysVPN adds **AmneziaWG 3.1** and the **NSS ECM** module to DD-WRT r67173 for the **Linksys MR7500 v1** (Qualcomm IPQ6018). It is a hybrid firmware image: the build keeps the original FIT with Linux 6.12.123, Wi-Fi drivers and DD-WRT web interface. It adds kernel modules, the `awg` command-line tool and a VPN panel to the root filesystem. Standard WireGuard remains available.
 
-**[Download the hardware-tested UI2 build](https://github.com/kotopes/LinksysVPN/releases/tag/r67173-awg-ui2)** · [SHA-256 checksums](firmware/MR7500-v1/LinksysVPN-r67173/SHA256SUMS) · [Flash via U-Boot](#flashing-via-u-boot)
+**[UI2 release](https://github.com/kotopes/LinksysVPN/releases/tag/r67173-awg-ui2)** · [SHA-256 checksums](firmware/MR7500-v1/LinksysVPN-r67173/SHA256SUMS) · [Flash via U-Boot](#flashing-via-u-boot) · [Webflash restrictions](#webflash-restrictions)
 
 > [!WARNING]
-> This is a **factory image for U-Boot**, not a DD-WRT web upgrade file. Only the first firmware slot on the MR7500 v1 has been tested. Back up the NAND and make sure you have UART access before flashing. Do not erase the second slot: DD-WRT stores NVRAM in its last 1 MiB.
+> **Do not use the web updater when the router is running DD-WRT r67173 or LinksysVPN UI2.** A slot-selection bug in the running firmware can damage both firmware slots. Use the U-Boot procedure below if its prerequisites match. Back up NAND and make sure you have UART access before flashing.
+
+## Webflash restrictions
+
+Choose the file based on the firmware **currently running**, not the version you want to install.
+
+| File | Installation method | Verification |
+| --- | --- | --- |
+| `LinksysVPN-MR7500-r67173-awg-ui2-factory.img` | U-Boot, slot 1 only. Never upload this file to a web interface. | Written, read back and booted on an MR7500 v1. |
+| `LinksysVPN-MR7500-r67173-awg-ui2-from-r67067-only-webflash.bin` | For **DD-WRT r67067 on MR7500 v1 only**, via **Administration → Firmware Upgrade**. Not for stock Linksys firmware, OpenWrt or r67173. | TRX header, CRC, partition bounds and payload verified offline. **Not flashed through the web interface on hardware.** |
+
+The web updater runs **before** the new firmware boots. In [r67173](https://github.com/mirror/dd-wrt/blob/df576b98c415fe586e0f1ffac37fd8f96e436479/src/router/rc/mtd.c#L977-L1022) it opens the flash device before selecting the target slot. From slot 1 it can erase slot 2 but write to slot 1. DD-WRT [reverted the change in r67197](https://github.com/mirror/dd-wrt/commit/d12953e53cd109e8eaa5d1474b481c5c8facc50d). The filename does not enforce the version restriction.
+
+The [r67067 updater](https://github.com/mirror/dd-wrt/blob/a63c5489f01f2c1e578e1a068d707081729947e2/src/router/rc/mtd.c#L778-L814) selects the inactive slot first. A web upgrade **overwrites that slot** and changes the next boot slot. Do not use it if you need to keep the inactive firmware. After installing UI2 by either method, **do not use its web updater for the next upgrade**.
 
 ## Flashing via U-Boot
 
-These instructions cover **only the MR7500 v1 booting from slot 1** and the published **`r67173-awg-ui2`** image. The tested bootloader was Linksys CBT U-Boot 1.0.12 (U-Boot 2016.01). The lengths, checksums and RAM addresses below are specific to this procedure. Do not reuse them for a local rebuild or another release.
+These instructions cover **only the MR7500 v1 booting from slot 1** and the published **`r67173-awg-ui2` factory `.img`**. The tested bootloader was Linksys CBT U-Boot 1.0.12 (U-Boot 2016.01). Do not use the `.bin` file, a local rebuild or another release with these commands. Do not erase the second slot: DD-WRT stores NVRAM in its last 1 MiB.
 
 ### 1. Verify the download and prepare TFTP
 
@@ -213,6 +226,19 @@ sha256sum "$OUT"
 ```
 
 `cmp` should exit silently: the first 8 MiB containing the FIT must be unchanged. The [release checksums](firmware/MR7500-v1/LinksysVPN-r67173/SHA256SUMS) identify the published files. A fresh build may have a different SHA-256 because SquashFS and UBI metadata can change.
+
+### 5. Package the optional webflash file
+
+The release uses DD-WRT's [MR7500 packaging command](https://github.com/mirror/dd-wrt/blob/df576b98c415fe586e0f1ffac37fd8f96e436479/src/router/Makefile.ipq60xx#L447) on the verified UI2 factory image. This wraps the same firmware in a 28-byte `HDR0` TRX header with a CRC and pads the payload to a 4 KiB boundary. Renaming an `.img` does not produce a webflash file.
+
+```bash
+cd "$ROUTER"
+WEB=${OUT%-factory.img}-from-r67067-only-webflash.bin
+./tools/trx_n -m 184000000 -o "$WEB" "$OUT"
+sha256sum "$WEB"
+```
+
+The `-m` value is the tool's buffer limit, **not** a safe flash size. The padded payload must fit the smaller DD-WRT firmware partition (`0x05100000` bytes, excluding NVRAM). Packaging does not fix the [running updater](#webflash-restrictions).
 
 ---
 
