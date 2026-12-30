@@ -1,0 +1,75 @@
+# Run from DD-WRT src/router with the MR7500 config and a prepared kernel.
+# The NSS submake owns the platform include paths and firmware ABI flags.
+ifeq ($(CURDIR),$(TOP)/qca-nss)
+include Makefile
+
+ECM_SOC := $(CURDIR)/ipq6018
+ECM_SRC := $(ECM_SOC)/qca-nss-ecm-standard
+ECM_SYMVERS := $(addprefix $(ECM_SOC)/,qca-nss-drv/Module.symvers qca-nss-dp/Module.symvers qca-ssdk/Module.symvers)
+ECM_MODULE := $(INSTALLDIR)/lib/modules/$(KERNELRELEASE)/ecm.ko
+
+.PHONY: qca-nss qca-nss-install ecm-nss ecm-nss-install ecm-nss-clean
+# Stage before kernel relinking scans for imports, and again after the stock
+# multi-SoC install has flattened its modules into the same directory.
+qca-nss: all
+qca-nss-install: install
+qca-nss qca-nss-install ecm-nss-install ecm-nss:
+	$(MAKE) -C $(KDIR) ARCH=arm64 M=$(ECM_SRC) SoC=ipq60xx \
+		EXTRA_CFLAGS="$(KERNEL_FLAGS_IPQ6018)" KBUILD_EXTRA_SYMBOLS="$(ECM_SYMVERS)" \
+		ECM_FRONT_END_NSS_ENABLE=y ECM_FRONT_END_SFE_ENABLE=n ECM_FRONT_END_PPE_ENABLE=n \
+		ECM_MULTICAST_ENABLE=n ECM_INTERFACE_VLAN_ENABLE=y ECM_IPV6_ENABLE=y \
+		ECM_INTERFACE_PPPOE_ENABLE=n ECM_INTERFACE_PPTP_ENABLE=n ECM_INTERFACE_L2TPV2_ENABLE=n \
+		ECM_STATE_OUTPUT_ENABLE=y modules
+	$(if $(filter-out ecm-nss,$@),install -Dm644 $(ECM_SRC)/ecm.ko $(ECM_MODULE))
+
+ecm-nss-clean:
+	if [ -d $(ECM_SRC) ]; then $(MAKE) -C $(KDIR) ARCH=arm64 M=$(ECM_SRC) clean; fi
+	rm -f $(ECM_MODULE)
+
+else
+include Makefile.ipq60xx
+
+ifeq ($(CONFIG_IPQ6018)$(CONFIG_QCA_NSS),yy)
+# Standalone ECM targets reuse the IPQ6018 sources and symvers prepared by qca-nss.
+.PHONY: qca-nss qca-nss-install ecm-nss ecm-nss-install ecm-nss-clean
+qca-nss qca-nss-install ecm-nss ecm-nss-install ecm-nss-clean:
+	$(MAKE) -C qca-nss -f ../Makefile.linksysvpn INSTALLDIR=$(INSTALLDIR)/qca-nss $@
+
+qca-nss-clean clean: ecm-nss-clean
+
+ifeq ($(CONFIG_WIREGUARD),y)
+MR7500_IMAGE ?= $(PLATFORMDIR)/LinksysVPN-MR7500-r67173-awg-ui-factory.img
+.PHONY: mr7500-hybrid
+mr7500-hybrid: amneziawg-install ecm-nss-install
+	python3 -B build_mr7500.py "$(MR7500_BASE)" "$(INSTALLDIR)" "$(MR7500_IMAGE)"
+endif
+endif
+
+ifeq ($(CONFIG_WIREGUARD),y)
+# Keep both protocols in the existing WireGuard package. The parent makefile
+# computes its package list before this file can add new entries to obj-y.
+AWG_SRC ?= $(TOP)/amneziawg
+AWG_KMOD := $(AWG_SRC)/amneziawg-linux-kernel-module/src
+AWG_TOOLS := $(AWG_SRC)/amneziawg-tools/src
+AWG_PACKAGE := $(INSTALLDIR)/wireguard
+
+.PHONY: amneziawg amneziawg-install amneziawg-clean
+wireguard: amneziawg
+wireguard-install: amneziawg-install
+wireguard-clean: amneziawg-clean
+
+amneziawg: install_headers
+	$(MAKE) -C $(LINUXDIR) ARCH=arm64 CROSS_COMPILE=$(CROSS_COMPILE) M=$(AWG_KMOD) modules
+	CFLAGS="-Os -pipe -mcpu=cortex-a53+crypto -DNEED_PRINTF -isystem $(TOP)/kernel_headers/$(KERNELRELEASE)/include" \
+		$(MAKE) -C $(AWG_TOOLS) PLATFORM=linux CC="$(CC)" wg
+
+amneziawg-install: amneziawg
+	install -Dm644 $(AWG_KMOD)/amneziawg.ko $(AWG_PACKAGE)/lib/modules/$(KERNELRELEASE)/amneziawg.ko
+	install -Dm755 $(AWG_TOOLS)/wg $(AWG_PACKAGE)/usr/bin/awg
+	python3 -B awg/install.py "$(AWG_PACKAGE)"
+
+amneziawg-clean:
+	$(MAKE) -C $(LINUXDIR) ARCH=arm64 CROSS_COMPILE=$(CROSS_COMPILE) M=$(AWG_KMOD) clean
+	$(MAKE) -C $(AWG_TOOLS) clean
+endif
+endif

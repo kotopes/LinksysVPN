@@ -1,0 +1,31 @@
+<details id="lvawg@N@" class="lv-slot" data-slot="@N@" data-enabled="<% nvg("lvawg@N@_on"); %>" data-saved="<% nvg("lvawg@N@_saved"); %>" data-source="<% nvg("lvawg@N@_src"); %>" data-status="<% nvg("lvawg@N@_status"); %>">
+    <summary><strong>Профиль @N@</strong><span class="lv-network"></span><span class="lv-state"></span></summary>
+    <div class="lv-body">
+        <input type="hidden" name="lvawg@N@_on" value="0" disabled />
+        <input type="hidden" name="lvawg@N@_saved" value="0" disabled />
+        <div class="lv-row">
+            <label><input class="lv-enable" type="checkbox" /> Включить туннель</label>
+            <small>lvawg@N@ · таблица 90@N@</small>
+        </div>
+        <label class="lv-row" for="lv-src@N@">Исходная подсеть IPv4
+            <input name="lvawg@N@_src" id="lv-src@N@" type="text" maxlength="18" placeholder="192.168.@N@0.0/24" autocomplete="off" disabled />
+        </label>
+        <p>Укажите подключённую к роутеру подсеть или адрес клиента с /32. Оставьте пустым, чтобы только поднять туннель.</p>
+        <div class="lv-row">
+            <label class="lv-file">Загрузить .conf<input type="file" accept=".conf,.txt,text/plain" aria-label="Загрузить конфигурацию @N@" /></label>
+            <button type="button" class="button lv-edit">Вставить текст</button>
+            <button type="button" class="button lv-delete" hidden>Удалить</button>
+        </div>
+        <div class="lv-editbox" hidden>
+            <label for="lv-text@N@">Новая конфигурация · [Interface] и [Peer]</label>
+            <textarea rows="9" cols="50" id="lv-text@N@" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+            <div class="lv-row">
+                <button type="button" class="button lv-check">Проверить</button>
+                <button type="button" class="button lv-cancel">Отмена</button>
+            </div>
+        </div>
+        <p class="lv-note" role="status" aria-live="polite"></p>
+        <p class="lv-error" role="alert"></p>
+        <input type="hidden" name="lvawg@N@_conf" disabled />
+    </div>
+</details>

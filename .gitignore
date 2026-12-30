@@ -1,0 +1,19 @@
+# Distribute factory images as release assets, not Git objects.
+*.img
+*.bin
+*.ubi
+*.ubifs
+*.sqfs
+*.ko
+
+# Router backups, device logs, and local VPN credentials.
+/backups/
+*.log
+*.conf
+*.key
+*.pem
+.env
+.env.*
+
+__pycache__/
+*.py[cod]

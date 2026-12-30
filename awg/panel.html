@@ -1,0 +1,29 @@
+<fieldset id="lvawg-panel" lang="ru">
+    <legend>AmneziaWG 3.1</legend>
+    <style type="text/css">
+        #lvawg-panel {min-width:0; --lv-line:rgba(127,127,127,.38)}
+        #lvawg-panel [hidden],#lvawg-panel p:empty {display:none!important}
+        #lvawg-panel p {margin:.55em 0; line-height:1.5; text-align:left; padding:0}
+        #lvawg-panel .lv-slot {border:1px solid var(--lv-line); border-radius:4px; margin:6px 0; overflow:hidden}
+        #lvawg-panel summary {padding:10px; cursor:pointer; background:rgba(127,127,127,.07)}
+        #lvawg-panel summary strong {margin-right:1em}
+        #lvawg-panel .lv-state {float:right; font-weight:bold}
+        #lvawg-panel .lv-slot[open] summary {border-bottom:1px solid var(--lv-line)}
+        #lvawg-panel .lv-body {padding:6px 12px 10px}
+        #lvawg-panel .lv-row {display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:9px 0}
+        #lvawg-panel .lv-row small,#lvawg-panel .lv-delete {margin-left:auto}
+        #lvawg-panel input[type=text] {max-width:100%; margin-left:auto; width:16em; box-sizing:border-box}
+        #lvawg-panel textarea {width:100%; max-width:100%; box-sizing:border-box; font:12px monospace; margin:6px 0; white-space:pre; overflow:auto}
+        #lvawg-panel .lv-file {position:relative; cursor:pointer; text-decoration:underline; font-weight:bold; padding:5px 2px; overflow:hidden}
+        #lvawg-panel .lv-file:focus-within {outline:2px solid currentColor}
+        #lvawg-panel input[type=file] {position:absolute; inset:0; width:100%; opacity:0; cursor:pointer}
+        #lvawg-panel .lv-note {border-left:3px solid #4483ad; padding-left:8px}
+        #lvawg-panel .lv-error {border-left:3px solid #c74436; padding-left:8px; font-weight:bold}
+        #lvawg-panel .lv-foot {font-size:.95em; opacity:.88}
+        @media(max-width:640px){#lvawg-panel .lv-state {float:none; display:block; margin:4px 0 0 14px}}
+    </style>
+    <p>Выберите профиль, импортируйте файл AmneziaWG и нажмите «Применить» внизу страницы.</p>
+    @SLOTS@
+    <p class="lv-foot">Маршрутизация клиентов — только IPv4 и только для AllowedIPs. Локальные и другие более точные маршруты основной таблицы сохраняются. Общий шлюз и DNS не меняются. Это не блокировка трафика при отказе VPN.</p>
+    <p class="lv-foot">Ключи сохраняются в NVRAM и резервной копии настроек. Используйте HTTPS или изолированную сеть. Состояние — результат последнего применения, не проверка связи с сервером.</p>
+</fieldset><br />
